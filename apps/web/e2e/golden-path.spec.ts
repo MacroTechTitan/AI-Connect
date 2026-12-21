@@ -253,4 +253,110 @@ test.describe("signed in", () => {
     await matt.getByRole("link", { name: "Add an AI key in Settings →" }).click();
     await expect(page).toHaveURL(/\/app\/settings$/);
   });
+
+  test("Code: Matt reviews the editor content and its fix can be inserted", async ({ page }, info) => {
+    const errors = collectErrors(page);
+    const { prompts } = await mockApi(page, {
+      prompt: {
+        status: 200,
+        body: {
+          response: "Null check missing.\n```ts\nconst x = a?.b;\n```",
+          model: "e2e-model",
+          inputTokens: 90,
+          outputTokens: 20,
+          estimatedCostUsd: 0.001,
+          latencyMs: 500,
+        },
+      },
+    });
+    await page.goto("/app/code");
+    const review = page.getByRole("button", { name: "Review with Matt" });
+    await expect(review).toBeDisabled();
+    await page.getByRole("textbox", { name: "File name" }).fill("util.ts");
+    const editor = page.getByTestId("code-editor").locator(".monaco-editor");
+    await expect(editor).toBeVisible({ timeout: 15_000 });
+    await editor.click();
+    await page.keyboard.type("const x = a.b;");
+    await expect(review).toBeEnabled();
+    await review.click();
+    const matt = page.getByRole("complementary", { name: "Matt" });
+    await expect(matt.getByRole("radio", { name: "Review code" })).toHaveAttribute("aria-checked", "true");
+    await expect(matt.getByRole("textbox", { name: "Message Matt" })).toHaveValue(
+      "File: util.ts (typescript)\n\nconst x = a.b;",
+    );
+    expect(prompts).toHaveLength(0); // prefilled, not sent
+    await matt.getByRole("button", { name: "Send" }).click();
+    await expect(matt.getByText("Null check missing.", { exact: false })).toBeVisible();
+    expect((prompts[0] as { prompt: string }).prompt).toContain("maximus-code-review");
+    if (info.project.name === "desktop") {
+      // Wide screens keep the editor usable beside Matt: select all, replace.
+      await editor.click();
+      await page.keyboard.press("ControlOrMeta+A");
+    }
+    await matt.getByRole("button", { name: "Insert into editor" }).click();
+    if (info.project.name === "mobile") await expect(matt).toHaveCount(0);
+    await expect(page.getByTestId("code-editor").locator(".view-lines")).toContainText("const x = a?.b;");
+    // Content survives a page switch (memory only).
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Deploy" }).click();
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Code" }).click();
+    await expect(page.getByTestId("code-editor").locator(".view-lines")).toContainText("const x = a?.b;", { timeout: 15_000 });
+    expect(errors).toEqual([]);
+  });
+
+  test("Deploy lists projects with their real state and live URL", async ({ page }) => {
+    await mockApi(page, {
+      projects: [
+        {
+          id: "p1", name: "Alpha", slug: "alpha", description: null,
+          provisioning_state: "provisioned", template_choice: "nextjs",
+          subdomain: "alpha.example.test", deployed_url: "https://alpha.example.test",
+          created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-02T00:00:00Z",
+        },
+        {
+          id: "p2", name: "Beta", slug: "beta", description: null,
+          provisioning_state: "failed", template_choice: "html-js",
+          subdomain: null, deployed_url: null,
+          created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-03T00:00:00Z",
+        },
+      ],
+    });
+    await page.goto("/app/deploy");
+    await expect(page.getByRole("heading", { name: "Deploy", level: 2 })).toBeVisible();
+    const items = page.locator(".deploy__item");
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(0)).toContainText("Alpha");
+    await expect(items.nth(0)).toContainText("Provisioned");
+    await expect(items.nth(0)).toContainText("Next.js");
+    await expect(items.nth(0).getByRole("link", { name: "https://alpha.example.test ↗" })).toHaveAttribute("href", "https://alpha.example.test");
+    await expect(items.nth(1)).toContainText("Failed");
+    await expect(items.nth(1).getByRole("link")).toHaveCount(0);
+  });
+
+  test("Deploy with no projects points to Projects", async ({ page }) => {
+    await mockApi(page, { projects: [] });
+    await page.goto("/app/deploy");
+    await page.getByRole("link", { name: "Create one" }).click();
+    await expect(page).toHaveURL(/\/app\/projects$/);
+  });
+
+  test("Integrations catalog shows real connectors and Set up preselects the type", async ({ page }) => {
+    await mockApi(page, {
+      subscription: FREE,
+      integrations: [{ id: "i1", integration_type: "sendgrid", status: "validated", config: {}, include_in_projects: false, last_validated_at: null, validation_error: null, created_at: "2026-12-01T00:00:00Z" }],
+    });
+    await page.goto("/app/integrations");
+    const catalog = page.getByRole("region", { name: "Integration catalog" });
+    await expect(catalog.locator(".catalog__card")).toHaveCount(8);
+    const sendgrid = catalog.locator('.catalog__card[data-type="sendgrid"]');
+    await expect(sendgrid).toContainText("Connected");
+    await expect(sendgrid.getByRole("button")).toHaveCount(0);
+    const github = catalog.locator('.catalog__card[data-type="github"]');
+    await expect(github).toContainText("Pro");
+    const wordpress = catalog.locator('.catalog__card[data-type="wordpress"]');
+    await expect(wordpress).not.toContainText("Pro");
+    await wordpress.getByRole("button", { name: "Set up" }).click();
+    await expect(page.locator("#add-integration select").first()).toHaveValue("wordpress");
+    await expect(page.locator("#add-integration")).toBeInViewport();
+  });
 });
+

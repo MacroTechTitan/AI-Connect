@@ -13,8 +13,11 @@ test("workspace screenshots", async ({ page }, info) => {
     const p = new URL(route.request().url()).pathname;
     const body: Record<string, unknown> =
       p === "/api/me" ? { role: "owner", organization: null }
-      : p === "/api/projects" ? { projects: [{}, {}] }
-      : p === "/api/integrations" ? { integrations: [{}] }
+      : p === "/api/projects" ? { projects: [
+          { id: "p1", name: "Alpha", slug: "alpha", description: null, provisioning_state: "provisioned", template_choice: "nextjs", subdomain: "alpha.example.test", deployed_url: "https://alpha.example.test", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-02T00:00:00Z" },
+          { id: "p2", name: "Beta", slug: "beta", description: null, provisioning_state: "failed", template_choice: "html-js", subdomain: null, deployed_url: null, created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-03T00:00:00Z" },
+        ] }
+      : p === "/api/integrations" ? { integrations: [{ id: "i1", integration_type: "github", status: "validated", config: {}, include_in_projects: false, last_validated_at: null, validation_error: null, created_at: "2026-12-01T00:00:00Z" }] }
       : p === "/api/subscription" ? { tier: "pro", status: "active", current_period_end: null, cancel_at_period_end: false, is_grandfathered: true, has_stripe_customer: false }
       : p === "/api/prompt" ? { response: "Finding (warning): line 1 has no null check on `a`.\nSuggested fix: `const x = a?.b;`", model: "e2e-model", inputTokens: 120, outputTokens: 30, estimatedCostUsd: 0.0012, latencyMs: 850 }
       : { keys: [], credentials: [] };
@@ -34,4 +37,18 @@ test("workspace screenshots", async ({ page }, info) => {
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByText("120 in / 30 out").waitFor();
   await page.screenshot({ path: `${dir}${info.project.name}-matt.png` });
+  await page.getByRole("button", { name: "Close Matt" }).last().click();
+  await page.goto("/app/deploy");
+  await page.locator(".deploy__item").first().waitFor();
+  await page.screenshot({ path: `${dir}${info.project.name}-deploy.png` });
+  await page.goto("/app/integrations");
+  await page.locator(".catalog__card").first().waitFor();
+  await page.screenshot({ path: `${dir}${info.project.name}-integrations.png` });
+  await page.goto("/app/code");
+  await page.getByTestId("code-editor").locator(".monaco-editor").click();
+  await page.keyboard.type("export function total(items) {\n  return items.reduce((s, i) => s + i.price, 0);\n}");
+  await page.getByRole("button", { name: "Review with Matt" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByText("120 in / 30 out").waitFor();
+  await page.screenshot({ path: `${dir}${info.project.name}-code.png` });
 });

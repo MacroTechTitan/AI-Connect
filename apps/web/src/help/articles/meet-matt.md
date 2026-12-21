@@ -15,10 +15,15 @@ Each mode follows a skill from Maximus, the free open-source engine DevOS is bui
 | Mode | Maximus skill | Use it for |
 | --- | --- | --- |
 | Ask | none | A plain question |
+| Explain | none | A step-by-step walkthrough of code you paste |
 | Review code | `maximus-code-review` | Severity-tagged findings with line references and a suggested fix |
 | Debug | `maximus-debug-incident` | Reproduce, isolate, rank hypotheses, fix, regression test |
 | Write tests | `maximus-eval-and-test` | Unit tests and the edge cases they cover |
 | Plan | `maximus-plan-implementation` | A minimum-change plan before any code |
+
+## From the Code page
+
+On **Code**, paste or type into the editor, then use **Review**, **Debug**, **Write tests** or **Explain with Matt**. Matt gets your selection, or the whole file if nothing is selected, and you still press **Send**. Each reply has **Copy**, **Download .md** and **Insert into editor**, which puts the reply's first code block at your cursor. Nothing changes in the editor unless you click it, and the editor clears when you reload.
 
 ## If something goes wrong
 
