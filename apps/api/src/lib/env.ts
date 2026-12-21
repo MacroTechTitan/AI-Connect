@@ -59,6 +59,11 @@ const envSchema = z.object({
   // Admin seed — written by lib/seed.ts on boot.
   ADMIN_EMAIL: z.string().email().default("jgelet@macrotechtitan.com"),
 
+  // Comma-separated web-app origins trusted for CORS and for building
+  // redirect URLs (Stripe Checkout/portal, GitHub install, Stripe onboarding).
+  // Unset = the production app plus local Vite dev (lib/webOrigin.ts).
+  WEB_APP_ORIGINS: z.string().optional(),
+
   // Sprint 7 — local vs cloud mode detection (lib/mode.ts). Either var flips
   // AI Connect into "local mode", enabling local-only integrations like
   // OpenClaw (which spawns maximus-bridge as a child process). Both unset =

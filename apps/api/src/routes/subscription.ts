@@ -15,22 +15,11 @@ import {
   requireAuth,
   requireHydratedUser,
 } from "../middleware/requireAuth.js";
+import { resolveWebOrigin } from "../lib/webOrigin.js";
 
 /**
  * Subscription management routes for AI Connect's paid tier (Stripe Standard).
  */
-
-// The frontend origin used to build Stripe success/cancel/return URLs. Prefer
-// the request's Origin header (works for localhost + preview deploys); fall
-// back to the production web app URL. There is no dedicated env var for this.
-const DEFAULT_WEB_APP_URL = "https://aiconnect.macrotechtitan.com";
-
-function resolveOrigin(req: Request): string {
-  const origin = req.headers.origin;
-  return typeof origin === "string" && origin.length > 0
-    ? origin
-    : DEFAULT_WEB_APP_URL;
-}
 
 // req.user is guaranteed by requireHydratedUser; this just narrows the type.
 function getCtx(req: Request): AuthedUserContext {
@@ -139,7 +128,7 @@ async function handleCreateCheckout(
     }
 
     // Build success/cancel URLs based on request origin
-    const origin = resolveOrigin(req);
+    const origin = resolveWebOrigin(req);
 
     const session = await stripeStandardClient.createCheckoutSession({
       customerId: customer.id,
@@ -198,7 +187,7 @@ async function handleCreatePortal(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const origin = resolveOrigin(req);
+    const origin = resolveWebOrigin(req);
 
     const session = await stripeStandardClient.createCustomerPortalSession({
       customerId: sub.stripeCustomerId,
