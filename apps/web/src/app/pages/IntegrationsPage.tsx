@@ -1,0 +1,59 @@
+import { useEffect, useState } from "react";
+
+import type { GetAccessToken } from "../../lib/api";
+import { IntegrationsPanel, type TierLimitHandler } from "../panels";
+
+export function IntegrationsPage({
+  getAccessTokenSilently,
+  onTierLimit,
+}: {
+  getAccessTokenSilently: GetAccessToken;
+  onTierLimit: TierLimitHandler;
+}) {
+  // GitHub's install flow returns to /settings/integrations?github_installed=1
+  // &installation_id=<id> (or ?github_error=<reason>), which main.tsx forwards
+  // here with the query intact. Stash the id for IntegrationsPanel (it opens
+  // the GitHub wizard at its final step) and clean the URL so a refresh
+  // doesn't retrigger. Same logic as the pre-10.1 App.
+  const [githubReturnInstallationId, setGithubReturnInstallationId] = useState<
+    number | undefined
+  >(undefined);
+  const [githubErrorMsg, setGithubErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("github_installed") === "1") {
+      const idStr = params.get("installation_id");
+      const id = idStr ? Number(idStr) : Number.NaN;
+      if (Number.isFinite(id) && id > 0) setGithubReturnInstallationId(id);
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (params.get("github_error")) {
+      setGithubErrorMsg(params.get("github_error"));
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
+
+  return (
+    <>
+      <h2>Integrations</h2>
+      {githubErrorMsg ? (
+        <p className="error">
+          GitHub install failed: {githubErrorMsg}.{" "}
+          <button
+            type="button"
+            className="linklike"
+            onClick={() => setGithubErrorMsg(null)}
+          >
+            Dismiss
+          </button>
+        </p>
+      ) : null}
+      <IntegrationsPanel
+        getAccessTokenSilently={getAccessTokenSilently}
+        onTierLimit={onTierLimit}
+        githubReturnInstallationId={githubReturnInstallationId}
+        onGithubReturnHandled={() => setGithubReturnInstallationId(undefined)}
+      />
+    </>
+  );
+}

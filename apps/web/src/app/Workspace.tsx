@@ -1,0 +1,210 @@
+import "./Workspace.css";
+
+import { useAuth0 } from "@auth0/auth0-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Link, Route, Switch, useLocation } from "wouter";
+
+import { SessionExpiredNotice } from "../components/SessionExpiredNotice";
+import { UpgradePromptModal } from "../components/UpgradePromptModal";
+import { authedFetch, isSessionExpired } from "../lib/api";
+import { APP_NAME, PLATFORM_NAME } from "../lib/brand";
+import { NotFoundPage } from "./NotFoundPage";
+import type { TierLimitHandler } from "./panels";
+import { BillingPage } from "./pages/BillingPage";
+import { HomePage } from "./pages/HomePage";
+import { IntegrationsPage } from "./pages/IntegrationsPage";
+import { ProjectsPage } from "./pages/ProjectsPage";
+import { SettingsPage } from "./pages/SettingsPage";
+
+interface MeShape {
+  email: string | null;
+  role: string;
+  organization: { id: string; name: string; slug: string } | null;
+}
+
+const NAV: { href: string; label: string }[] = [
+  { href: "/", label: "Home" },
+  { href: "/projects", label: "Projects" },
+  { href: "/integrations", label: "Integrations" },
+  { href: "/settings", label: "Settings" },
+  { href: "/billing", label: "Billing" },
+];
+
+const TITLES: Record<string, string> = {
+  "/": "Home",
+  "/projects": "Projects",
+  "/integrations": "Integrations",
+  "/settings": "Settings",
+  "/billing": "Billing",
+};
+
+// The signed-in DevOS workspace, mounted at /app (wouter `nest`, so paths in
+// here are relative: "/" is /app, "/billing" is /app/billing).
+export function Workspace() {
+  const {
+    isAuthenticated,
+    isLoading,
+    user,
+    getAccessTokenSilently,
+    loginWithRedirect,
+    logout,
+  } = useAuth0();
+  const [location] = useLocation();
+  const [me, setMe] = useState<MeShape | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [upgradePrompt, setUpgradePrompt] = useState<{
+    reason: string;
+    limitHit: string;
+  } | null>(null);
+  const handleTierLimit = useCallback<TierLimitHandler>((reason, limitHit) => {
+    setUpgradePrompt({ reason, limitHit });
+  }, []);
+
+  // Signed-out visitors to any /app path go to Auth0 and come back to the
+  // same path (onRedirectCallback in main.tsx reads appState.returnTo).
+  useEffect(() => {
+    if (isLoading || isAuthenticated) return;
+    void loginWithRedirect({
+      appState: {
+        returnTo: window.location.pathname + window.location.search,
+      },
+    });
+  }, [isLoading, isAuthenticated, loginWithRedirect]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await authedFetch("/api/me", {}, getAccessTokenSilently);
+        if (!res.ok) throw new Error(`/api/me responded ${res.status}`);
+        const body = (await res.json()) as Partial<MeShape> & {
+          email?: string | null;
+        };
+        if (!cancelled && typeof body.role === "string") {
+          setMe({
+            email: body.email ?? null,
+            role: body.role,
+            organization: body.organization ?? null,
+          });
+        }
+      } catch (err) {
+        if (isSessionExpired(err)) {
+          if (!cancelled) setSessionExpired(true);
+          return;
+        }
+        console.error("[api/me] fetch failed:", err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, getAccessTokenSilently]);
+
+  if (isLoading || !isAuthenticated) {
+    return (
+      <main className="ws-loading" aria-busy="true">
+        <p>{isLoading ? "Loading…" : "Redirecting to sign in…"}</p>
+      </main>
+    );
+  }
+
+  const title = TITLES[location] ?? "";
+
+  return (
+    <div className="ws">
+      <header className="ws-top">
+        <Link href="/" className="ws-brand">
+          <span className="ws-brand__name">{PLATFORM_NAME}</span>
+          <span className="ws-brand__app">{APP_NAME}</span>
+        </Link>
+        <span className="ws-top__title">{title}</span>
+        <div className="ws-top__right">
+          <span className="ws-user" title={user?.email ?? undefined}>
+            {user?.email}
+            {me?.role ? <span className="ws-role">{me.role}</span> : null}
+          </span>
+          <a className="ws-top__link" href="/help">
+            Help
+          </a>
+          {/* Visible to all, as before 10.1; the backend 403s non-admins. */}
+          <a className="ws-top__link" href="/admin">
+            Admin
+          </a>
+          <button
+            type="button"
+            className="ws-top__link"
+            onClick={() =>
+              logout({ logoutParams: { returnTo: window.location.origin } })
+            }
+          >
+            Sign out
+          </button>
+        </div>
+      </header>
+
+      <nav className="ws-nav" aria-label="Workspace">
+        {NAV.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={location === item.href ? "ws-nav__item is-active" : "ws-nav__item"}
+            aria-current={location === item.href ? "page" : undefined}
+          >
+            {item.label}
+          </Link>
+        ))}
+      </nav>
+
+      <main className="ws-main">
+        {sessionExpired ? <SessionExpiredNotice /> : null}
+        <Switch>
+          <Route path="/">
+            <HomePage getAccessTokenSilently={getAccessTokenSilently} />
+          </Route>
+          <Route path="/projects">
+            <Page>
+              <ProjectsPage
+                getAccessTokenSilently={getAccessTokenSilently}
+                onTierLimit={handleTierLimit}
+              />
+            </Page>
+          </Route>
+          <Route path="/integrations">
+            <Page>
+              <IntegrationsPage
+                getAccessTokenSilently={getAccessTokenSilently}
+                onTierLimit={handleTierLimit}
+              />
+            </Page>
+          </Route>
+          <Route path="/settings">
+            <Page>
+              <SettingsPage getAccessTokenSilently={getAccessTokenSilently} />
+            </Page>
+          </Route>
+          <Route path="/billing">
+            <Page>
+              <BillingPage getAccessTokenSilently={getAccessTokenSilently} />
+            </Page>
+          </Route>
+          <Route component={NotFoundPage} />
+        </Switch>
+      </main>
+
+      {/* Fired when a Free user hits a tier limit on any page. */}
+      <UpgradePromptModal
+        open={upgradePrompt !== null}
+        onClose={() => setUpgradePrompt(null)}
+        reason={upgradePrompt?.reason ?? ""}
+        limitHit={upgradePrompt?.limitHit ?? ""}
+        getAccessTokenSilently={getAccessTokenSilently}
+      />
+    </div>
+  );
+}
+
+// Keeps the existing panel styles (.settings-block) for moved panels.
+function Page({ children }: { children: ReactNode }) {
+  return <section className="settings-block ws-page">{children}</section>;
+}

@@ -1,10 +1,11 @@
 import { Auth0Provider, type AppState } from "@auth0/auth0-react";
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { Route, Switch } from "wouter";
+import { Redirect, Route, Switch } from "wouter";
 import { AdminEntry } from "./admin/AdminEntry.js";
-import { App } from "./App.js";
+import { LandingPage } from "./app/LandingPage.js";
 import { NotFoundPage } from "./app/NotFoundPage.js";
+import { Workspace } from "./app/Workspace.js";
 import { HelpApp } from "./help/HelpApp.js";
 import "./index.css";
 import { injectTokens } from "./ui/tokens.js";
@@ -49,6 +50,23 @@ function withAuth0(children: React.ReactNode) {
 // The design-system demo is also reachable with ?ui=demo on any path.
 const isUiDemoQuery = window.location.search.includes("ui=demo");
 
+// The API still sends people to the pre-10.1 paths: GitHub install returns
+// to /settings/integrations, Stripe Checkout and the portal to
+// /settings/billing, and tier errors carry upgrade_url "/settings/billing".
+// Forward them into the workspace with the query string intact.
+const SETTINGS_FORWARDS: Record<string, string> = {
+  "/settings/integrations": "/app/integrations",
+  "/settings/billing": "/app/billing",
+};
+
+function SettingsRedirect() {
+  const path = window.location.pathname.replace(/\/+$/, "");
+  const target = SETTINGS_FORWARDS[path] ?? "/app/settings";
+  // "~" makes the target absolute; inside a nested route wouter would
+  // otherwise resolve it under /settings.
+  return <Redirect to={`~${target}${window.location.search}`} replace />;
+}
+
 // Top-level routes. /help and /ui render outside Auth0; /admin and the app
 // render inside it (the backend requireAdmin middleware is the real admin
 // gate). Vercel rewrites every path to index.html, so unknown paths reach
@@ -61,14 +79,26 @@ function Root() {
       <Route path="/help" nest>
         <HelpApp />
       </Route>
-      <Route path="/admin" nest>
-        {withAuth0(<AdminEntry />)}
-      </Route>
       <Route path="/settings" nest>
-        {withAuth0(<App />)}
+        <SettingsRedirect />
       </Route>
-      <Route path="/">{withAuth0(<App />)}</Route>
-      <Route component={NotFoundPage} />
+      {/* One Auth0Provider for every authenticated surface, so the login
+          callback (which lands on "/") and the page it returns to share the
+          same session instead of re-initializing. */}
+      <Route>
+        {withAuth0(
+          <Switch>
+            <Route path="/admin" nest>
+              <AdminEntry />
+            </Route>
+            <Route path="/app" nest>
+              <Workspace />
+            </Route>
+            <Route path="/" component={LandingPage} />
+            <Route component={NotFoundPage} />
+          </Switch>,
+        )}
+      </Route>
     </Switch>
   );
 }
