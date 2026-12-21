@@ -68,7 +68,13 @@ export function SubscriptionPanel({
         setSessionExpired(true);
         return;
       }
-      setLoadError("Couldn't load your subscription. Try again.");
+      // Show the server's reason so a failure is diagnosable from the page
+      // (the Sprint 10.1 smoke test only had a generic message to go on).
+      setLoadError(
+        `Couldn't load your subscription: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
     }
   }, [getAccessTokenSilently]);
 
@@ -123,7 +129,18 @@ export function SubscriptionPanel({
         Your subscription
         <HelpLink articleId="upgrading-to-pro" label="Help — Billing" />
       </h3>
-      {loadError ? <p className="error">{loadError}</p> : null}
+      {loadError ? (
+        <p className="error">
+          {loadError}{" "}
+          <button
+            type="button"
+            className="linklike"
+            onClick={() => void refresh()}
+          >
+            Retry
+          </button>
+        </p>
+      ) : null}
       {sub === null && !loadError ? (
         <p className="muted">Loading…</p>
       ) : null}

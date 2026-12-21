@@ -86,6 +86,12 @@ export function PricingPage({ getAccessTokenSilently }: PricingPageProps) {
   const isPaidPro = isPro && !isGrandfathered;
   const isFree = sub?.tier === "free";
 
+  // The pricing table is for Free users only. Pro users (paid or
+  // grandfathered) manage their plan in SubscriptionPanel, and while the
+  // subscription is loading or failed to load we show nothing rather than
+  // presenting the user as a prospect (Sprint 10.1 smoke-test P1).
+  if (!isFree) return null;
+
   return (
     <div className="settings-subsection pricing">
       <h3>Pricing</h3>
