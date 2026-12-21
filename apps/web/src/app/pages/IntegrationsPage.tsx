@@ -33,9 +33,9 @@ export function IntegrationsPage({
     }
   }, []);
 
+  // IntegrationsPanel carries its own "Integrations" heading.
   return (
     <>
-      <h2>Integrations</h2>
       {githubErrorMsg ? (
         <p className="error">
           GitHub install failed: {githubErrorMsg}.{" "}

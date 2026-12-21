@@ -169,7 +169,7 @@
   }
 
   .ws-user {
-    max-width: 100%;
+    display: none;
   }
 
   .ws-nav {
