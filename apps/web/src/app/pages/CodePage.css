@@ -74,3 +74,100 @@
     min-height: 18rem;
   }
 }
+
+.code-view__gh {
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--ai-radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  cursor: pointer;
+}
+
+.code-view__source {
+  margin: 0;
+  font-size: 0.78rem;
+  opacity: 0.7;
+}
+
+.gh-open {
+  border: 1px solid rgba(99, 140, 255, 0.25);
+  border-radius: var(--ai-radius-lg);
+  padding: var(--ai-space-3) var(--ai-space-4);
+  background: rgba(15, 23, 42, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ai-space-2);
+  font-size: 0.88rem;
+}
+
+.gh-open a {
+  color: #93c5fd;
+}
+
+.gh-open__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.gh-open__head button {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.gh-open select {
+  font: inherit;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--ai-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #0b0c0f;
+  color: inherit;
+}
+
+.gh-open__path {
+  margin: 0;
+  font-family: var(--ai-font-mono, monospace);
+  font-size: 0.78rem;
+  opacity: 0.7;
+  overflow-wrap: anywhere;
+}
+
+.gh-open__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.gh-open__list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ai-space-2);
+}
+
+.gh-open__list button {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0.2rem 0;
+  cursor: pointer;
+}
+
+.gh-open__list button:hover {
+  color: #93c5fd;
+}
+
+.gh-open__size,
+.gh-open__muted {
+  font-size: 0.75rem;
+  opacity: 0.55;
+}

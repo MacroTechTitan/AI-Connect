@@ -14,6 +14,7 @@ import { SessionExpiredNotice } from "../components/SessionExpiredNotice";
 import { UpgradePromptModal } from "../components/UpgradePromptModal";
 import { authedFetch, isSessionExpired } from "../lib/api";
 import { APP_NAME, ASSISTANT_NAME, PLATFORM_NAME } from "../lib/brand";
+import { CommandPalette, OPEN_PALETTE_EVENT } from "./CommandPalette";
 import { MattContext, type MattApi, type MattSeed } from "./matt/MattContext";
 import { MattDrawer } from "./matt/MattDrawer";
 import { NotFoundPage } from "./NotFoundPage";
@@ -21,6 +22,8 @@ import type { TierLimitHandler } from "./panels";
 import { BillingPage } from "./pages/BillingPage";
 import { CodePage, EMPTY_CODE, type CodeState } from "./pages/CodePage";
 import { DeployPage } from "./pages/DeployPage";
+import { ProjectDetailPage } from "./pages/ProjectDetailPage";
+import { UsagePage } from "./pages/UsagePage";
 import { HomePage } from "./pages/HomePage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
@@ -38,6 +41,7 @@ const NAV: { href: string; label: string }[] = [
   { href: "/code", label: "Code" },
   { href: "/deploy", label: "Deploy" },
   { href: "/integrations", label: "Integrations" },
+  { href: "/usage", label: "Usage" },
   { href: "/settings", label: "Settings" },
   { href: "/billing", label: "Billing" },
 ];
@@ -48,6 +52,7 @@ const TITLES: Record<string, string> = {
   "/code": "Code",
   "/deploy": "Deploy",
   "/integrations": "Integrations",
+  "/usage": "Usage",
   "/settings": "Settings",
   "/billing": "Billing",
 };
@@ -92,9 +97,11 @@ export function Workspace() {
     setMattOpen(true);
     writeMattOpen(true);
   }, []);
+  const [pageContext, setPageContextState] = useState<string | null>(null);
+  const setPageContext = useCallback((t: string | null) => setPageContextState(t), []);
   const mattApi = useMemo<MattApi>(
-    () => ({ ask, insertTarget, setInsertTarget }),
-    [ask, insertTarget, setInsertTarget],
+    () => ({ ask, insertTarget, setInsertTarget, setPageContext }),
+    [ask, insertTarget, setInsertTarget, setPageContext],
   );
   const handleTierLimit = useCallback<TierLimitHandler>((reason, limitHit) => {
     setUpgradePrompt({ reason, limitHit });
@@ -149,7 +156,8 @@ export function Workspace() {
     );
   }
 
-  const title = TITLES[location] ?? "";
+  const title =
+    TITLES[location] ?? (location.startsWith("/projects/") ? "Project" : "");
 
   return (
     <MattContext.Provider value={mattApi}>
@@ -161,6 +169,15 @@ export function Workspace() {
           </Link>
           <span className="ws-top__title">{title}</span>
           <div className="ws-top__right">
+            <button
+              type="button"
+              className="ws-top__cmd"
+              onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
+              aria-label="Open command palette"
+              title="Command palette (Ctrl/⌘ + K)"
+            >
+              ⌘K
+            </button>
             <button
               type="button"
               className="ws-matt-toggle"
@@ -224,7 +241,11 @@ export function Workspace() {
               </Page>
             </Route>
             <Route path="/code">
-              <CodePage code={code} onCodeChange={setCode} />
+              <CodePage
+                code={code}
+                onCodeChange={setCode}
+                getAccessTokenSilently={getAccessTokenSilently}
+              />
             </Route>
             <Route path="/deploy">
               <Page>
@@ -237,6 +258,22 @@ export function Workspace() {
                   getAccessTokenSilently={getAccessTokenSilently}
                   onTierLimit={handleTierLimit}
                 />
+              </Page>
+            </Route>
+            <Route path="/projects/:id">
+              {(params) => (
+                <Page>
+                  <ProjectDetailPage
+                    key={params.id}
+                    id={params.id}
+                    getAccessTokenSilently={getAccessTokenSilently}
+                  />
+                </Page>
+              )}
+            </Route>
+            <Route path="/usage">
+              <Page>
+                <UsagePage getAccessTokenSilently={getAccessTokenSilently} />
               </Page>
             </Route>
             <Route path="/settings">
@@ -253,12 +290,14 @@ export function Workspace() {
           </Switch>
         </main>
 
+        <CommandPalette pages={NAV} />
         <MattDrawer
           open={mattOpen}
           onClose={() => toggleMatt(false)}
           pageName={title || "Home"}
           getAccessTokenSilently={getAccessTokenSilently}
           seed={mattSeed}
+        pageContext={pageContext}
         />
 
         {/* Fired when a Free user hits a tier limit on any page. */}
