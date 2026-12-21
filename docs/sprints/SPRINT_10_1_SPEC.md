@@ -108,6 +108,15 @@ Scope decided after the pre-flight read. If it needs schema changes: stop and as
 - Help Center: new article "Meet Matt"; update "What is AI Connect" to the DevOS / AI Connect / Maximus / Matt positioning.
 - README §3 architecture note on the router.
 
+## Build notes and deviations (2026-12-21)
+
+- **Commit 4 headings:** Projects and Integrations pages use their panels' existing headings instead of adding a second one.
+- **Commit 6 (subscription endpoint fix):** not built. The pre-flight read showed the admin user has an active Pro row, so the one-off bootstrap is not needed; the root cause is still open pending the `system_logs` read. The Billing page now shows the server's reason and HTTP status with a Retry button.
+- **Commit 7 (Matt) modes:** mapped to Maximus skills that exist in `MacroTechTitan/MaximusAI` today: Ask (no skill), Review code (`maximus-code-review`, which covers security), Debug (`maximus-debug-incident`), Write tests (`maximus-eval-and-test`), Plan (`maximus-plan-implementation`). The spec's "Explain", "Write docs" and "Security check" buttons are replaced because there is no matching Maximus skill for docs, and security review is part of `maximus-code-review`.
+- **Commit 8 (origins):** the allowlist is shared with CORS and defaults to today's CORS list (`https://aiconnect.macrotechtitan.com`, `http://localhost:5173`); `ai-connect-web.vercel.app` is not added because CORS does not allow it either. `WEB_APP_ORIGINS` overrides both.
+- **Admin link:** stays visible to every signed-in user, as before; `/api/me` returns the org role, not `is_admin`, and the backend `requireAdmin` remains the gate.
+- **Testing:** a Playwright golden-path suite now exists (`apps/web/e2e/`); see `SPRINT_10_1_TESTING.md`.
+
 ## Acceptance criteria
 
 - [ ] Signed-in visit to `https://aiconnect.macrotechtitan.com/` lands on `/app`; signed-out visit shows the marketing page.

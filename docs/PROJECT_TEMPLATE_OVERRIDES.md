@@ -58,6 +58,10 @@ The Sprint 0.5 landing page uses audience-agnostic framing ("whether you're one 
 - Architectural implication NOW: by Sprint 3, the `projects` table models the platform-side state of any project AI Connect manages (Render service IDs, Vercel project IDs, Supabase refs, Auth0 tenants, DNS records).
 - AI Connect must be able to introspect its own current infrastructure setup before it can reproduce it for users. The Project Genesis feature reverses this: it provisions outward instead of introspecting inward, but the data model is the same.
 
+### Web routing and end-to-end tests (Sprint 10.1, 2026-12-21)
+- **Router: `wouter` 3.x** (Unlicense, about 2 kB) in `apps/web`. The app has a handful of top-level surfaces (landing, `/app` workspace, `/help`, `/admin`, `/ui`) and no nested data loading, so a full router framework adds weight without value. `vercel.json` rewrites every path to `index.html`; unknown paths render an in-app 404.
+- **E2E: `@playwright/test` 1.63.0** in `apps/web` (dev only), suite in `apps/web/e2e/`, run with `pnpm --filter @ai-connect/web test:e2e`. It builds the app with `vite.e2e.config.ts`, which swaps Auth0 for a stub and points the API at a host the specs intercept, so no real tenant or API is touched. Runs at 1366x768 and on a Pixel 7 profile.
+
 These commitments are recorded here per MTTBuild §1.2 (overrides and project-specific decisions go in this file).
 
 ---

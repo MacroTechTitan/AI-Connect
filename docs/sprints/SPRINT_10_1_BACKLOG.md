@@ -76,6 +76,11 @@ Track:
 
   Fix scope: introduce client-side routing to the web app. Real routes: `/` (marketing landing for signed-out; workspace home for signed-in), `/projects`, `/integrations`, `/settings`, `/billing`, `/admin` (already gated separately), `/help` (already gated separately). This overlaps with the P0 landing page fix.
 
+### 2026-12-21 — Found while building Sprint 10.1
+
+- **[BUG] P1** [Track I — design system] Cards render light-on-light for users whose OS is in light mode. `ui/Card.css` (and Button/Input/Modal/Toast) switch to dark colours only under `@media (prefers-color-scheme: dark)`, but the app shell is always dark (`index.css` sets a dark background and light text). On a light-mode OS the Billing card is a white box with near-white text. Seen in the Sprint 10.1 Playwright run with the default light colour scheme; pre-existing (same components on the pre-10.1 settings page). Fix scope: make the app's colour scheme explicit (dark tokens unconditionally, or a real light theme) instead of following the OS.
+- **[DATA] P0 follow-up** `GET /api/subscription` smoke-test failure: production `subscriptions` has an active grandfathered Pro row for the admin user, created 2026-07-25 13:57 UTC, about 36 hours after the failure was logged (2026-07-24 01:52 UTC). Root cause not yet confirmed; the `system_logs` query for `lazy_bootstrap_failed_defaulting_to_pro` is pending. Sprint 10.1 now shows the server's reason and HTTP status on the Billing page, so a repeat is diagnosable from the page.
+
 ## Standing carry-forward items from Sprint 6-10 deferrals
 
 ### Sprint 10.5+ small polish

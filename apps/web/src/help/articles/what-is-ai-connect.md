@@ -2,6 +2,10 @@
 
 AI Connect is a SaaS platform that helps you provision, integrate, and manage full-stack projects. Instead of manually wiring together GitHub repos, hosting on Render, authentication with Auth0, and payments with Stripe, AI Connect does it all through a single interface — Project Genesis.
 
+## Part of DevOS
+
+AI Connect is the hosted app of **DevOS**, the Macro Tech Titan platform for building and running software. Signed in, you work in the DevOS workspace: Home, Projects, Integrations, Settings and Billing, with **Matt**, the in-app assistant (see [Meet Matt](#meet-matt)). Under the hood it uses **Maximus**, the free open-source engine of skills and tools.
+
 ## Who it's for
 
 - **Solo founders** shipping products fast

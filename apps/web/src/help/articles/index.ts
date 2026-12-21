@@ -5,6 +5,7 @@ import type { Article } from "./types.js";
 // with the real 12-article set.
 import auth0Content from "./auth0.md?raw";
 import githubContent from "./github.md?raw";
+import meetMattContent from "./meet-matt.md?raw";
 import managingSubscriptionContent from "./managing-your-subscription.md?raw";
 import openclawContent from "./openclaw.md?raw";
 import openclawLocalModeContent from "./openclaw-local-mode.md?raw";
@@ -37,6 +38,13 @@ export const ARTICLES: Article[] = [
     category: "getting-started",
     order: 3,
     content: understandingTiersContent,
+  },
+  {
+    id: "meet-matt",
+    title: "Meet Matt",
+    category: "getting-started",
+    order: 4,
+    content: meetMattContent,
   },
   {
     id: "wordpress",
