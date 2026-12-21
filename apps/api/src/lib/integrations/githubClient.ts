@@ -382,6 +382,54 @@ export class GithubClient {
   }
 
   /**
+   * Reads a file or lists a directory in a repo the installation can reach.
+   * Read-only, installation-level auth. Files over maxBytes or containing NUL
+   * bytes (binary) are refused rather than returned.
+   */
+  async getContents(
+    installationId: number,
+    params: { owner: string; repo: string; path: string; ref?: string },
+    maxBytes = 512_000,
+  ): Promise<
+    | { type: "dir"; entries: { name: string; path: string; type: string; size: number }[] }
+    | { type: "file"; path: string; size: number; sha: string; content: string }
+    | { type: "refused"; reason: "too_large" | "binary" | "unsupported"; size: number }
+  > {
+    const octokit = await getInstallationOctokit(installationId);
+    try {
+      const { data } = await octokit.repos.getContent({
+        owner: params.owner,
+        repo: params.repo,
+        path: params.path,
+        ref: params.ref,
+      });
+      if (Array.isArray(data)) {
+        return {
+          type: "dir",
+          entries: data
+            .map((e) => ({ name: e.name, path: e.path, type: e.type, size: e.size }))
+            .sort((a, b) =>
+              a.type === b.type ? a.name.localeCompare(b.name) : a.type === "dir" ? -1 : 1,
+            ),
+        };
+      }
+      if (data.type !== "file" || typeof (data as { content?: unknown }).content !== "string") {
+        return { type: "refused", reason: "unsupported", size: data.size ?? 0 };
+      }
+      if (data.size > maxBytes) {
+        return { type: "refused", reason: "too_large", size: data.size };
+      }
+      const buf = Buffer.from((data as { content: string }).content, "base64");
+      if (buf.includes(0)) {
+        return { type: "refused", reason: "binary", size: data.size };
+      }
+      return { type: "file", path: data.path, size: data.size, sha: data.sha, content: buf.toString("utf8") };
+    } catch (err) {
+      throw mapGithubError(err);
+    }
+  }
+
+  /**
    * Creates an issue. Installation-level auth.
    */
   async createIssue(

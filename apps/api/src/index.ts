@@ -15,6 +15,7 @@ import { registerProjectsRoutes } from "./routes/projects.js";
 import { registerPromptRoutes } from "./routes/prompt.js";
 import { registerStripeWebhookRoutes } from "./routes/stripeWebhook.js";
 import { registerSubscriptionRoutes } from "./routes/subscription.js";
+import { registerUsageRoutes } from "./routes/usage.js";
 import { registerWordPressPluginRoutes } from "./routes/wordpressPlugin.js";
 import { isTrustedWebOrigin } from "./lib/webOrigin.js";
 
@@ -89,6 +90,7 @@ registerKeysRoutes(app);
 // /api/prompt — Auth0 JWT-gated; routes prompts to the user's provider key
 // and logs every invocation with cost, tokens, and latency.
 registerPromptRoutes(app);
+registerUsageRoutes(app);
 
 // /api/projects — Auth0 JWT-gated CRUD for org-scoped projects.
 registerProjectsRoutes(app);
