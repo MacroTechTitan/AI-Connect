@@ -10,7 +10,13 @@ import {
 } from "../../lib/api";
 import { ASSISTANT_NAME } from "../../lib/brand";
 import { formatCost } from "../panels";
-import { MATT_SKILLS, buildMattPrompt, type MattSkill } from "./mattSkills";
+import { useMatt, type MattSeed } from "./MattContext";
+import {
+  MATT_SKILLS,
+  buildMattPrompt,
+  firstCodeBlock,
+  type MattSkill,
+} from "./mattSkills";
 
 interface MattReply {
   model: string;
@@ -37,12 +43,16 @@ export function MattDrawer({
   onClose,
   pageName,
   getAccessTokenSilently,
+  seed,
 }: {
   open: boolean;
   onClose: () => void;
   pageName: string;
   getAccessTokenSilently: GetAccessToken;
+  seed?: MattSeed | null;
 }) {
+  const { insertTarget } = useMatt();
+  const [copiedId, setCopiedId] = useState<number | null>(null);
   const [skill, setSkill] = useState<MattSkill>(MATT_SKILLS[0]!);
   const [input, setInput] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -54,6 +64,35 @@ export function MattDrawer({
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
+
+  // A page handed Matt a mode and input: prefill, don't send.
+  useEffect(() => {
+    if (!seed) return;
+    const s = MATT_SKILLS.find((k) => k.id === seed.skillId);
+    if (s) setSkill(s);
+    setInput(seed.input);
+    inputRef.current?.focus();
+  }, [seed]);
+
+  async function copy(t: Turn) {
+    try {
+      await navigator.clipboard.writeText(t.text);
+      setCopiedId(t.id);
+      window.setTimeout(() => setCopiedId((c) => (c === t.id ? null : c)), 1500);
+    } catch {
+      push({ role: "error", text: "Couldn't copy: the browser blocked clipboard access." });
+    }
+  }
+
+  function download(t: Turn) {
+    const blob = new Blob([t.text], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `matt-reply-${t.id}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -202,6 +241,34 @@ export function MattDrawer({
               <Link href="/settings" className="matt__keylink">
                 Add an AI key in Settings →
               </Link>
+            ) : null}
+            {t.role === "matt" ? (
+              <div className="matt__replyactions">
+                <button type="button" onClick={() => void copy(t)}>
+                  {copiedId === t.id ? "Copied" : "Copy"}
+                </button>
+                <button type="button" onClick={() => download(t)}>
+                  Download .md
+                </button>
+                {insertTarget ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      insertTarget(firstCodeBlock(t.text) ?? t.text);
+                      // On narrow screens the drawer covers the editor; close
+                      // it so the user sees what was inserted.
+                      if (window.innerWidth < 1100) onClose();
+                    }}
+                    title={
+                      firstCodeBlock(t.text)
+                        ? "Inserts the first code block at the cursor"
+                        : "Inserts the reply at the cursor"
+                    }
+                  >
+                    Insert into editor
+                  </button>
+                ) : null}
+              </div>
             ) : null}
             {t.meta ? (
               <div className="matt__meta">
