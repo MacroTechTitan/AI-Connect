@@ -7,7 +7,8 @@ import { Link, Route, Switch, useLocation } from "wouter";
 import { SessionExpiredNotice } from "../components/SessionExpiredNotice";
 import { UpgradePromptModal } from "../components/UpgradePromptModal";
 import { authedFetch, isSessionExpired } from "../lib/api";
-import { APP_NAME, PLATFORM_NAME } from "../lib/brand";
+import { APP_NAME, ASSISTANT_NAME, PLATFORM_NAME } from "../lib/brand";
+import { MattDrawer } from "./matt/MattDrawer";
 import { NotFoundPage } from "./NotFoundPage";
 import type { TierLimitHandler } from "./panels";
 import { BillingPage } from "./pages/BillingPage";
@@ -56,6 +57,11 @@ export function Workspace() {
     reason: string;
     limitHit: string;
   } | null>(null);
+  const [mattOpen, setMattOpen] = useState<boolean>(() => readMattOpen());
+  const toggleMatt = useCallback((next: boolean) => {
+    setMattOpen(next);
+    writeMattOpen(next);
+  }, []);
   const handleTierLimit = useCallback<TierLimitHandler>((reason, limitHit) => {
     setUpgradePrompt({ reason, limitHit });
   }, []);
@@ -120,6 +126,14 @@ export function Workspace() {
         </Link>
         <span className="ws-top__title">{title}</span>
         <div className="ws-top__right">
+          <button
+            type="button"
+            className="ws-matt-toggle"
+            aria-pressed={mattOpen}
+            onClick={() => toggleMatt(!mattOpen)}
+          >
+            {mattOpen ? `Close ${ASSISTANT_NAME}` : `Ask ${ASSISTANT_NAME}`}
+          </button>
           <span className="ws-user" title={user?.email ?? undefined}>
             {user?.email}
             {me?.role ? <span className="ws-role">{me.role}</span> : null}
@@ -192,6 +206,13 @@ export function Workspace() {
         </Switch>
       </main>
 
+      <MattDrawer
+        open={mattOpen}
+        onClose={() => toggleMatt(false)}
+        pageName={title || "Home"}
+        getAccessTokenSilently={getAccessTokenSilently}
+      />
+
       {/* Fired when a Free user hits a tier limit on any page. */}
       <UpgradePromptModal
         open={upgradePrompt !== null}
@@ -202,6 +223,26 @@ export function Workspace() {
       />
     </div>
   );
+}
+
+// Matt's open/closed state is a per-browser convenience. Storage can be
+// unavailable (private mode, blocked storage), so failures fall back to closed.
+const MATT_OPEN_KEY = "devos.matt.open";
+
+function readMattOpen(): boolean {
+  try {
+    return window.localStorage.getItem(MATT_OPEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeMattOpen(open: boolean): void {
+  try {
+    window.localStorage.setItem(MATT_OPEN_KEY, open ? "1" : "0");
+  } catch {
+    // ignore: the drawer still works, it just won't be remembered
+  }
 }
 
 // Keeps the existing panel styles (.settings-block) for moved panels.
