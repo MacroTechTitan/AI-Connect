@@ -144,7 +144,8 @@
   box-shadow: 0 0 0 2px var(--ai-color-primary-200);
 }
 
-@media (prefers-color-scheme: dark) {
+/* Dark-only app: always use the dark variant (Sprint 10.3). */
+@media all {
   .ghm-textarea {
     background: var(--ai-color-neutral-900);
     border-color: var(--ai-color-neutral-700);

@@ -184,7 +184,8 @@
   cursor: pointer;
 }
 
-@media (prefers-color-scheme: dark) {
+/* Dark-only app: always use the dark variant (Sprint 10.3). */
+@media all {
   .a0m-textarea {
     background: var(--ai-color-neutral-900);
     border-color: var(--ai-color-neutral-700);

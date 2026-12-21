@@ -84,7 +84,10 @@
   }
 }
 
-@media (prefers-color-scheme: dark) {
+/* The app is dark-only (index.css), so the dark variant always applies;
+   following the OS setting left light-mode users with light-on-light
+   cards. Sprint 10.3. */
+@media all {
   .ai-toast {
     background: var(--ai-color-neutral-800);
     color: var(--ai-color-neutral-100);
