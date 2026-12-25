@@ -14,20 +14,9 @@ import {
   requireAuth,
   requireHydratedUser,
 } from "../middleware/requireAuth.js";
+import { resolveWebOrigin } from "../lib/webOrigin.js";
 
 const GITHUB_APP_SLUG = "ai-connect-app";
-
-// The callback is hit by GitHub redirecting the browser (a top-level GET
-// navigation carries no Origin header), so this almost always falls back to the
-// production web app URL. Mirrors the resolver in routes/subscription.ts.
-const DEFAULT_WEB_APP_URL = "https://aiconnect.macrotechtitan.com";
-
-function resolveWebOrigin(req: Request): string {
-  const origin = req.headers.origin;
-  return typeof origin === "string" && origin.length > 0
-    ? origin
-    : DEFAULT_WEB_APP_URL;
-}
 
 // req.user is guaranteed by requireHydratedUser; this just narrows the type.
 function getCtx(req: Request): AuthedUserContext {

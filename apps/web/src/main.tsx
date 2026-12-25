@@ -1,8 +1,11 @@
-import { Auth0Provider } from "@auth0/auth0-react";
+import { Auth0Provider, type AppState } from "@auth0/auth0-react";
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { Redirect, Route, Switch } from "wouter";
 import { AdminEntry } from "./admin/AdminEntry.js";
-import { App } from "./App.js";
+import { LandingPage } from "./app/LandingPage.js";
+import { NotFoundPage } from "./app/NotFoundPage.js";
+import { Workspace } from "./app/Workspace.js";
 import { HelpApp } from "./help/HelpApp.js";
 import "./index.css";
 import { injectTokens } from "./ui/tokens.js";
@@ -12,25 +15,17 @@ import { UiDemoPage } from "./ui/__demos__/UiDemoPage.js";
 // before any component renders, so token-driven styles resolve on first paint.
 injectTokens();
 
-// The design-system demo page is gated at the render root (the app has no
-// router): visit /ui or append ?ui=demo. It renders without the Auth0 wrapper
-// so the primitives can be inspected without signing in.
-const isUiDemo =
-  window.location.pathname === "/ui" ||
-  window.location.search.includes("ui=demo");
-
-// The admin panel is gated the same way: /admin (or /admin/*). It renders
-// inside the Auth0 wrapper (it needs a token), and the backend requireAdmin
-// middleware is the real authorization gate.
-const isAdmin =
-  window.location.pathname === "/admin" ||
-  window.location.pathname.startsWith("/admin/");
-
-// The Help Center is public — no auth. Gated at the render root like /ui, and
-// rendered OUTSIDE the Auth0 wrapper.
-const isHelp =
-  window.location.pathname === "/help" ||
-  window.location.pathname.startsWith("/help/");
+// After Auth0 login the SDK lands on window.location.origin. If the login was
+// started from a deep link it carries appState.returnTo; send the user back
+// there instead of leaving them on "/".
+function onRedirectCallback(appState?: AppState) {
+  const target =
+    typeof appState?.returnTo === "string" && appState.returnTo.startsWith("/")
+      ? appState.returnTo
+      : window.location.pathname;
+  window.history.replaceState({}, "", target);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
 
 // Shared Auth0 wrapper for the authenticated surfaces (app + admin).
 function withAuth0(children: React.ReactNode) {
@@ -45,22 +40,71 @@ function withAuth0(children: React.ReactNode) {
       }}
       cacheLocation="localstorage"
       useRefreshTokens
+      onRedirectCallback={onRedirectCallback}
     >
       {children}
     </Auth0Provider>
   );
 }
 
+// The design-system demo is also reachable with ?ui=demo on any path.
+const isUiDemoQuery = window.location.search.includes("ui=demo");
+
+// The API still sends people to the pre-10.1 paths: GitHub install returns
+// to /settings/integrations, Stripe Checkout and the portal to
+// /settings/billing, and tier errors carry upgrade_url "/settings/billing".
+// Forward them into the workspace with the query string intact.
+const SETTINGS_FORWARDS: Record<string, string> = {
+  "/settings/integrations": "/app/integrations",
+  "/settings/billing": "/app/billing",
+};
+
+function SettingsRedirect() {
+  const path = window.location.pathname.replace(/\/+$/, "");
+  const target = SETTINGS_FORWARDS[path] ?? "/app/settings";
+  // "~" makes the target absolute; inside a nested route wouter would
+  // otherwise resolve it under /settings.
+  return <Redirect to={`~${target}${window.location.search}`} replace />;
+}
+
+// Top-level routes. /help and /ui render outside Auth0; /admin and the app
+// render inside it (the backend requireAdmin middleware is the real admin
+// gate). Vercel rewrites every path to index.html, so unknown paths reach
+// NotFoundPage instead of a Vercel 404.
+function Root() {
+  if (isUiDemoQuery) return <UiDemoPage />;
+  return (
+    <Switch>
+      <Route path="/ui" component={UiDemoPage} />
+      <Route path="/help" nest>
+        <HelpApp />
+      </Route>
+      <Route path="/settings" nest>
+        <SettingsRedirect />
+      </Route>
+      {/* One Auth0Provider for every authenticated surface, so the login
+          callback (which lands on "/") and the page it returns to share the
+          same session instead of re-initializing. */}
+      <Route>
+        {withAuth0(
+          <Switch>
+            <Route path="/admin" nest>
+              <AdminEntry />
+            </Route>
+            <Route path="/app" nest>
+              <Workspace />
+            </Route>
+            <Route path="/" component={LandingPage} />
+            <Route component={NotFoundPage} />
+          </Switch>,
+        )}
+      </Route>
+    </Switch>
+  );
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    {isUiDemo ? (
-      <UiDemoPage />
-    ) : isHelp ? (
-      <HelpApp />
-    ) : isAdmin ? (
-      withAuth0(<AdminEntry />)
-    ) : (
-      withAuth0(<App />)
-    )}
+    <Root />
   </React.StrictMode>,
 );

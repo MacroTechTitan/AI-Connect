@@ -16,6 +16,7 @@ import { registerPromptRoutes } from "./routes/prompt.js";
 import { registerStripeWebhookRoutes } from "./routes/stripeWebhook.js";
 import { registerSubscriptionRoutes } from "./routes/subscription.js";
 import { registerWordPressPluginRoutes } from "./routes/wordpressPlugin.js";
+import { isTrustedWebOrigin } from "./lib/webOrigin.js";
 
 const app = express();
 
@@ -32,17 +33,13 @@ registerGithubWebhookRoutes(app);
 
 app.use(express.json({ limit: "1mb" }));
 
-const allowedOrigins = [
-  "https://aiconnect.macrotechtitan.com",
-  "http://localhost:5173",
-];
 
 app.use(
   cors({
     origin: (origin, callback) => {
       // Allow requests with no origin (curl, server-to-server, mobile apps)
       if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin)) return callback(null, true);
+      if (isTrustedWebOrigin(origin)) return callback(null, true);
       return callback(new Error("CORS: origin not allowed: " + origin), false);
     },
     credentials: true,

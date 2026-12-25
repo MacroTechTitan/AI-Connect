@@ -41,7 +41,8 @@ export async function fetchSubscription(
     getAccessTokenSilently,
   );
   if (!res.ok) {
-    throw new Error(await messageFrom(res, "Couldn't load subscription."));
+    const msg = await messageFrom(res, "request failed");
+    throw new Error(`${msg} (HTTP ${res.status})`);
   }
   return (await res.json()) as Subscription;
 }

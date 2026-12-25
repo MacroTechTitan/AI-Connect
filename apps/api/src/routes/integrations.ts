@@ -51,6 +51,7 @@ import {
   requireAuth,
   requireHydratedUser,
 } from "../middleware/requireAuth.js";
+import { resolveWebOrigin } from "../lib/webOrigin.js";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1364,18 +1365,6 @@ interface StripeTarget {
   config: StripeConfig;
 }
 
-// The frontend origin used to build Stripe onboarding refresh/return URLs.
-// Prefer the request's Origin header (localhost + preview deploys); fall back
-// to production. Mirrors the resolver in routes/subscription.ts.
-const DEFAULT_WEB_APP_URL = "https://aiconnect.macrotechtitan.com";
-
-function resolveOrigin(req: Request): string {
-  const origin = req.headers.origin;
-  return typeof origin === "string" && origin.length > 0
-    ? origin
-    : DEFAULT_WEB_APP_URL;
-}
-
 // Resolves the stripe integration for req.params.id (org- + user-scoped) and
 // asserts it is a validated 'stripe' integration. Writes the error response
 // and returns null on any failure. Mirrors resolveAuth0Target, minus the vault
@@ -1542,7 +1531,7 @@ async function handleCreateStripeOnboardingLink(
   const target = await resolveStripeTarget(req, res);
   if (!target) return;
 
-  const origin = resolveOrigin(req);
+  const origin = resolveWebOrigin(req);
 
   try {
     const link = await stripeConnectClient.createAccountLink({
