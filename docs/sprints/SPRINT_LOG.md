@@ -732,6 +732,106 @@ Sprint 11+:
 - Real bot behavior for GitHub webhook repo-activity events
 - Retroactive smoke test session covering Sprints 7-10
 
+## Sprint 10.1 — DevOS Workspace + Matt + Smoke-Test Fixes (2026-12-25)
+
+- Branch: sprint/10.1-devos-workspace
+- Merged via PR #21 on 2026-12-25 (23:23 UTC), merge commit `515aab2893690e61cf9f5ca6c400442be2bcd069`
+- 8 commits (73f4e1b → 2c907f7)
+
+### What shipped
+
+- **Routing** — client-side router (wouter) plus a Vercel rewrite to `/index.html`, so deep links and refreshes no longer return Vercel's 404. Unknown paths get an in-app 404.
+- **DevOS workspace** — signed-in shell at `/app` with Home, Projects, Integrations, Settings and Billing pages, replacing the single long `App.tsx` view.
+- **Matt** — in-app assistant drawer using the existing `POST /api/prompt` and the user's own provider key. Modes: Ask, Review code, Debug, Write tests, Plan. Output is shown, never applied, and nothing is persisted.
+- **Billing** — pricing tiles show only to Free users; a subscription load error shows the server's reason and a Retry button.
+- **Origin allowlist (SEC P1)** — redirect URLs are built only on trusted web origins (`lib/webOrigin.ts`), shared with CORS. Optional `WEB_APP_ORIGINS` env override.
+- **Docs + tests** — "Meet Matt" help article and a Playwright golden-path suite.
+
+### Deviations from plan
+
+- The subscription endpoint fix was not built. The admin user already has an active Pro row; the root cause of the `GET /api/subscription` error is still open.
+- The spec's Explain, Write docs and Security check buttons were replaced with modes that map to existing Maximus skills.
+
+### Smoke test (2026-12-26 UTC)
+
+- Render deploy `dep-dcnfls0m7kps738913ag`: live on `515aab2`
+- Vercel production deploy `dpl_HdDsbgKz9HEQb6qXUDEL1SJYyjRx`: READY on `515aab2`
+- https://api.aiconnect.macrotechtitan.com/health — 200, `status: ok`
+- https://aiconnect.macrotechtitan.com/app — 200 (was 404 before the merge)
+- Not tested: signed-in pages, Matt replies, and the GitHub, Stripe and Auth0 return flows.
+
+### What's NOT done
+
+- Root cause of the `GET /api/subscription` error
+- Landing page rewrite to DevOS branding; `ai.macrotechtitan.com` DNS move to AI Connect
+- Matt streaming, memory and repo access
+- Code-splitting for /help and /admin
+
+## Sprint 10.2 — Code, Deploy, Integrations Catalog, Matt Look (2026-12-26)
+
+- Branch: sprint/10.2-code-deploy-catalog
+- Merged via PR #22 on 2026-12-26 (01:19 UTC), merge commit `9943e5e8b3e6e43ac513b4d06283a0ee14586f21`
+- 4 commits (2ff7379 → 71e5e72)
+
+### What shipped
+
+- **Code view** (`/app/code`) — lazily loaded Monaco editor with Review, Debug, Write tests and Explain actions that prefill Matt; the user still presses Send. Matt replies can be copied, downloaded or inserted into the editor. Content lives in memory only.
+- **Deploy view** (`/app/deploy`) — every project's provisioning state, template, subdomain and last update, with a URL link only when one exists. Nothing on the page deploys by itself.
+- **Integrations catalog** — the 8 supported connector types at the top of `/app/integrations`, with connection state, Pro and Local only tags, and a Set up button that preselects the add form.
+- **Matt look** — navy workspace canvas, gradient DevOS wordmark and active-nav accent.
+
+### Smoke test (2026-12-26 UTC)
+
+- Render deploy `dep-dcnhcfp5efls73dop6j0`: live on `9943e5e`
+- Vercel production deploy `dpl_7hPX3e5jd1YnfQrgj15nKXYTTZQF`: READY on `9943e5e`
+- https://api.aiconnect.macrotechtitan.com/health — 200, `status: ok`
+- https://aiconnect.macrotechtitan.com/app — 200
+- https://aiconnect.macrotechtitan.com/app/code — 200
+- https://aiconnect.macrotechtitan.com/app/deploy — 200
+- Browser check, signed out: all three `/app` routes load the app and redirect to the Auth0 login.
+- Not tested: the signed-in Code, Deploy and catalog pages.
+
+### What's NOT done
+
+- Items the spec listed as out of scope were picked up in Sprint 10.3.
+
+## Sprint 10.3 — Workspace Features (2026-12-26)
+
+- Branch: sprint/10.3-workspace-features
+- Merged via PR #23 on 2026-12-26 (13:11 UTC), merge commit `2777d2cc6e918cdde4f91e1a0a8da013be1b31be`
+- 6 commits (d4e37d9 → 092aea3)
+
+### What shipped
+
+Ten workspace features. No migrations, new env vars or new third-party services.
+
+- **Usage & cost page** (`/app/usage`) — org-scoped totals per model and per day from the `prompts` log. Costs are pricing-table estimates.
+- **Project detail** (`/app/projects/:id`) — Project Genesis provisioning timeline.
+- **Live health check** — one guarded, public-HTTPS-only request to a project's `deployed_url` (`lib/publicUrl.ts`).
+- **Matt page context** — pages can hand Matt a one-line context.
+- **Matt → GitHub issue** — create an issue from a reply; nothing is sent until the user presses Create.
+- **Open from GitHub** — open a text file from a connected repo in the Code view (512 KB cap).
+- **Command palette** — Ctrl/⌘+K for pages, Matt modes, Help and Status.
+- **Getting-started checklist** — on Home, computed from real data and hidden when complete.
+- **Light-mode fix** — dark component styles no longer depend on the OS colour scheme.
+- **Public status page** (`/status`) — browser-side check of API `/health` and `/version`, plus the web build's commit.
+
+### Smoke test (2026-12-26 UTC)
+
+- Render deploy `dep-dcnrq0e1egvs73aqdhb0`: live on `2777d2c`
+- Vercel production deploy `dpl_GrNcqk68A6abRwez5btduYp3KHKF`: READY on `2777d2c`
+- https://api.aiconnect.macrotechtitan.com/health — 200, `status: ok`
+- https://aiconnect.macrotechtitan.com/app — 200
+- https://aiconnect.macrotechtitan.com/status — 200; page shows "All systems operational", with API and web both on `2777d2c`
+- https://aiconnect.macrotechtitan.com/app/usage — 200; signed out, it redirects to the Auth0 login
+- Not tested: signed-in features (usage data, project detail, health probe, GitHub issue and file open, command palette, checklist).
+
+### What's NOT done
+
+- Writing files back to GitHub
+- Health checks on a schedule
+- Usage export
+
 ---
 
-*Last updated: 2026-07-19*
+*Last updated: 2026-12-26*
