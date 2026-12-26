@@ -644,7 +644,7 @@ export function KeysPanel({
   );
 }
 
-type IntegrationType =
+export type IntegrationType =
   | "sendgrid"
   | "openai"
   | "anthropic"
@@ -777,6 +777,8 @@ export function IntegrationsPanel({
   onTierLimit,
   githubReturnInstallationId,
   onGithubReturnHandled,
+  requestedType,
+  onListChanged,
 }: {
   getAccessTokenSilently: GetAccessToken;
   onTierLimit?: TierLimitHandler;
@@ -784,6 +786,11 @@ export function IntegrationsPanel({
   // ?github_installed=1&installation_id=<id>; opens the wizard at its final step.
   githubReturnInstallationId?: number;
   onGithubReturnHandled?: () => void;
+  // Set by the integrations catalog: preselect this type in the add form and
+  // scroll to it. `nonce` changes on every click so the same type re-fires.
+  requestedType?: { type: IntegrationType; nonce: number };
+  // Called with the list whenever it loads or changes (the catalog uses it).
+  onListChanged?: (rows: { integration_type: IntegrationType; status: string }[]) => void;
 }) {
   const [integrations, setIntegrations] = useState<Integration[] | null>(null);
   // Provider keys, loaded for the openai/anthropic dropdowns and to resolve
@@ -798,7 +805,17 @@ export function IntegrationsPanel({
   const [listError, setListError] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
 
+  useEffect(() => {
+    if (integrations) onListChanged?.(integrations);
+  }, [integrations, onListChanged]);
   const [addType, setAddType] = useState<IntegrationType>("sendgrid");
+  const addFormRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!requestedType) return;
+    setAddType(requestedType.type);
+    setAddError(null);
+    addFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [requestedType]);
   const [addSendgridKey, setAddSendgridKey] = useState("");
   const [addProviderKeyId, setAddProviderKeyId] = useState("");
   const [adding, setAdding] = useState(false);
@@ -1487,6 +1504,8 @@ export function IntegrationsPanel({
       ) : null}
 
       <form
+        ref={addFormRef}
+        id="add-integration"
         className="add-integration-form"
         onSubmit={(e) => void handleAdd(e)}
       >

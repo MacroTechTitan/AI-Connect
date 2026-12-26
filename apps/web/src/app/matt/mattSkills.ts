@@ -25,6 +25,14 @@ export const MATT_SKILLS: MattSkill[] = [
     placeholder: "Ask anything about your project, stack or workflow…",
   },
   {
+    id: "explain",
+    label: "Explain",
+    maximusSkill: null,
+    instruction:
+      "Explain what the code below does, step by step, for an engineer who has not seen it. Point out anything surprising or risky. Do not rewrite it.",
+    placeholder: "Paste code to explain…",
+  },
+  {
     id: "review",
     label: "Review code",
     maximusSkill: "maximus-code-review",
@@ -75,4 +83,11 @@ export function buildMattPrompt(
     "--- User input ---",
     input,
   ].join("\n");
+}
+
+// The first fenced code block in a reply, or null. Used by "Insert into
+// editor" so prose around a suggested fix is not pasted into code.
+export function firstCodeBlock(text: string): string | null {
+  const m = text.match(/```[^\n]*\n([\s\S]*?)```/);
+  return m ? m[1]!.replace(/\n$/, "") : null;
 }

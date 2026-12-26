@@ -1,17 +1,26 @@
 import "./Workspace.css";
 
 import { useAuth0 } from "@auth0/auth0-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 
 import { SessionExpiredNotice } from "../components/SessionExpiredNotice";
 import { UpgradePromptModal } from "../components/UpgradePromptModal";
 import { authedFetch, isSessionExpired } from "../lib/api";
 import { APP_NAME, ASSISTANT_NAME, PLATFORM_NAME } from "../lib/brand";
+import { MattContext, type MattApi, type MattSeed } from "./matt/MattContext";
 import { MattDrawer } from "./matt/MattDrawer";
 import { NotFoundPage } from "./NotFoundPage";
 import type { TierLimitHandler } from "./panels";
 import { BillingPage } from "./pages/BillingPage";
+import { CodePage, EMPTY_CODE, type CodeState } from "./pages/CodePage";
+import { DeployPage } from "./pages/DeployPage";
 import { HomePage } from "./pages/HomePage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
@@ -26,6 +35,8 @@ interface MeShape {
 const NAV: { href: string; label: string }[] = [
   { href: "/", label: "Home" },
   { href: "/projects", label: "Projects" },
+  { href: "/code", label: "Code" },
+  { href: "/deploy", label: "Deploy" },
   { href: "/integrations", label: "Integrations" },
   { href: "/settings", label: "Settings" },
   { href: "/billing", label: "Billing" },
@@ -34,6 +45,8 @@ const NAV: { href: string; label: string }[] = [
 const TITLES: Record<string, string> = {
   "/": "Home",
   "/projects": "Projects",
+  "/code": "Code",
+  "/deploy": "Deploy",
   "/integrations": "Integrations",
   "/settings": "Settings",
   "/billing": "Billing",
@@ -62,6 +75,27 @@ export function Workspace() {
     setMattOpen(next);
     writeMattOpen(next);
   }, []);
+  const [mattSeed, setMattSeed] = useState<MattSeed | null>(null);
+  const [insertTarget, setInsertTargetState] = useState<
+    ((t: string) => void) | null
+  >(null);
+  // Code view content lives here (memory only) so it survives page switches.
+  const [code, setCode] = useState<CodeState>(EMPTY_CODE);
+  // Stable, so pages can depend on it without re-running their effects.
+  const setInsertTarget = useCallback(
+    // Wrap in a thunk: React would otherwise call the function as an updater.
+    (fn: ((t: string) => void) | null) => setInsertTargetState(() => fn),
+    [],
+  );
+  const ask = useCallback((skillId: string, input: string) => {
+    setMattSeed({ skillId, input, nonce: Date.now() });
+    setMattOpen(true);
+    writeMattOpen(true);
+  }, []);
+  const mattApi = useMemo<MattApi>(
+    () => ({ ask, insertTarget, setInsertTarget }),
+    [ask, insertTarget, setInsertTarget],
+  );
   const handleTierLimit = useCallback<TierLimitHandler>((reason, limitHit) => {
     setUpgradePrompt({ reason, limitHit });
   }, []);
@@ -118,110 +152,125 @@ export function Workspace() {
   const title = TITLES[location] ?? "";
 
   return (
-    <div className="ws">
-      <header className="ws-top">
-        <Link href="/" className="ws-brand">
-          <span className="ws-brand__name">{PLATFORM_NAME}</span>
-          <span className="ws-brand__app">{APP_NAME}</span>
-        </Link>
-        <span className="ws-top__title">{title}</span>
-        <div className="ws-top__right">
-          <button
-            type="button"
-            className="ws-matt-toggle"
-            aria-pressed={mattOpen}
-            onClick={() => toggleMatt(!mattOpen)}
-          >
-            {mattOpen ? `Close ${ASSISTANT_NAME}` : `Ask ${ASSISTANT_NAME}`}
-          </button>
-          <span className="ws-user" title={user?.email ?? undefined}>
-            {user?.email}
-            {me?.role ? <span className="ws-role">{me.role}</span> : null}
-          </span>
-          <a className="ws-top__link" href="/help">
-            Help
-          </a>
-          {/* Visible to all, as before 10.1; the backend 403s non-admins. */}
-          <a className="ws-top__link" href="/admin">
-            Admin
-          </a>
-          <button
-            type="button"
-            className="ws-top__link"
-            onClick={() =>
-              logout({ logoutParams: { returnTo: window.location.origin } })
-            }
-          >
-            Sign out
-          </button>
-        </div>
-      </header>
-
-      <nav className="ws-nav" aria-label="Workspace">
-        {NAV.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={location === item.href ? "ws-nav__item is-active" : "ws-nav__item"}
-            aria-current={location === item.href ? "page" : undefined}
-          >
-            {item.label}
+    <MattContext.Provider value={mattApi}>
+      <div className={mattOpen ? "ws ws--matt-open" : "ws"}>
+        <header className="ws-top">
+          <Link href="/" className="ws-brand">
+            <span className="ws-brand__name">{PLATFORM_NAME}</span>
+            <span className="ws-brand__app">{APP_NAME}</span>
           </Link>
-        ))}
-      </nav>
+          <span className="ws-top__title">{title}</span>
+          <div className="ws-top__right">
+            <button
+              type="button"
+              className="ws-matt-toggle"
+              aria-pressed={mattOpen}
+              onClick={() => toggleMatt(!mattOpen)}
+            >
+              {mattOpen ? `Close ${ASSISTANT_NAME}` : `Ask ${ASSISTANT_NAME}`}
+            </button>
+            <span className="ws-user" title={user?.email ?? undefined}>
+              {user?.email}
+              {me?.role ? <span className="ws-role">{me.role}</span> : null}
+            </span>
+            <a className="ws-top__link" href="/help">
+              Help
+            </a>
+            {/* Visible to all, as before 10.1; the backend 403s non-admins. */}
+            <a className="ws-top__link" href="/admin">
+              Admin
+            </a>
+            <button
+              type="button"
+              className="ws-top__link"
+              onClick={() =>
+                logout({ logoutParams: { returnTo: window.location.origin } })
+              }
+            >
+              Sign out
+            </button>
+          </div>
+        </header>
 
-      <main className="ws-main">
-        {sessionExpired ? <SessionExpiredNotice /> : null}
-        <Switch>
-          <Route path="/">
-            <HomePage getAccessTokenSilently={getAccessTokenSilently} />
-          </Route>
-          <Route path="/projects">
-            <Page>
-              <ProjectsPage
-                getAccessTokenSilently={getAccessTokenSilently}
-                onTierLimit={handleTierLimit}
-              />
-            </Page>
-          </Route>
-          <Route path="/integrations">
-            <Page>
-              <IntegrationsPage
-                getAccessTokenSilently={getAccessTokenSilently}
-                onTierLimit={handleTierLimit}
-              />
-            </Page>
-          </Route>
-          <Route path="/settings">
-            <Page>
-              <SettingsPage getAccessTokenSilently={getAccessTokenSilently} />
-            </Page>
-          </Route>
-          <Route path="/billing">
-            <Page>
-              <BillingPage getAccessTokenSilently={getAccessTokenSilently} />
-            </Page>
-          </Route>
-          <Route component={NotFoundPage} />
-        </Switch>
-      </main>
+        <nav className="ws-nav" aria-label="Workspace">
+          {NAV.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={
+                location === item.href
+                  ? "ws-nav__item is-active"
+                  : "ws-nav__item"
+              }
+              aria-current={location === item.href ? "page" : undefined}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
 
-      <MattDrawer
-        open={mattOpen}
-        onClose={() => toggleMatt(false)}
-        pageName={title || "Home"}
-        getAccessTokenSilently={getAccessTokenSilently}
-      />
+        <main className="ws-main">
+          {sessionExpired ? <SessionExpiredNotice /> : null}
+          <Switch>
+            <Route path="/">
+              <HomePage getAccessTokenSilently={getAccessTokenSilently} />
+            </Route>
+            <Route path="/projects">
+              <Page>
+                <ProjectsPage
+                  getAccessTokenSilently={getAccessTokenSilently}
+                  onTierLimit={handleTierLimit}
+                />
+              </Page>
+            </Route>
+            <Route path="/code">
+              <CodePage code={code} onCodeChange={setCode} />
+            </Route>
+            <Route path="/deploy">
+              <Page>
+                <DeployPage getAccessTokenSilently={getAccessTokenSilently} />
+              </Page>
+            </Route>
+            <Route path="/integrations">
+              <Page>
+                <IntegrationsPage
+                  getAccessTokenSilently={getAccessTokenSilently}
+                  onTierLimit={handleTierLimit}
+                />
+              </Page>
+            </Route>
+            <Route path="/settings">
+              <Page>
+                <SettingsPage getAccessTokenSilently={getAccessTokenSilently} />
+              </Page>
+            </Route>
+            <Route path="/billing">
+              <Page>
+                <BillingPage getAccessTokenSilently={getAccessTokenSilently} />
+              </Page>
+            </Route>
+            <Route component={NotFoundPage} />
+          </Switch>
+        </main>
 
-      {/* Fired when a Free user hits a tier limit on any page. */}
-      <UpgradePromptModal
-        open={upgradePrompt !== null}
-        onClose={() => setUpgradePrompt(null)}
-        reason={upgradePrompt?.reason ?? ""}
-        limitHit={upgradePrompt?.limitHit ?? ""}
-        getAccessTokenSilently={getAccessTokenSilently}
-      />
-    </div>
+        <MattDrawer
+          open={mattOpen}
+          onClose={() => toggleMatt(false)}
+          pageName={title || "Home"}
+          getAccessTokenSilently={getAccessTokenSilently}
+          seed={mattSeed}
+        />
+
+        {/* Fired when a Free user hits a tier limit on any page. */}
+        <UpgradePromptModal
+          open={upgradePrompt !== null}
+          onClose={() => setUpgradePrompt(null)}
+          reason={upgradePrompt?.reason ?? ""}
+          limitHit={upgradePrompt?.limitHit ?? ""}
+          getAccessTokenSilently={getAccessTokenSilently}
+        />
+      </div>
+    </MattContext.Provider>
   );
 }
 
@@ -231,6 +280,9 @@ const MATT_OPEN_KEY = "devos.matt.open";
 
 function readMattOpen(): boolean {
   try {
+    // On narrow screens the drawer covers the page, so it never reopens by
+    // itself there.
+    if (window.innerWidth < 1100) return false;
     return window.localStorage.getItem(MATT_OPEN_KEY) === "1";
   } catch {
     return false;

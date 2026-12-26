@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { GetAccessToken } from "../../lib/api";
+import { IntegrationCatalog } from "../IntegrationCatalog";
+import type { IntegrationType } from "../panels";
 import { IntegrationsPanel, type TierLimitHandler } from "../panels";
 
 export function IntegrationsPage({
@@ -19,6 +21,16 @@ export function IntegrationsPage({
     number | undefined
   >(undefined);
   const [githubErrorMsg, setGithubErrorMsg] = useState<string | null>(null);
+  const [rows, setRows] = useState<
+    { integration_type: IntegrationType; status: string }[] | null
+  >(null);
+  const onListChanged = useCallback(
+    (r: { integration_type: IntegrationType; status: string }[]) => setRows(r),
+    [],
+  );
+  const [requestedType, setRequestedType] = useState<
+    { type: IntegrationType; nonce: number } | undefined
+  >(undefined);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -48,11 +60,18 @@ export function IntegrationsPage({
           </button>
         </p>
       ) : null}
+      <IntegrationCatalog
+        getAccessTokenSilently={getAccessTokenSilently}
+        rows={rows}
+        onSetUp={(type) => setRequestedType({ type, nonce: Date.now() })}
+      />
       <IntegrationsPanel
         getAccessTokenSilently={getAccessTokenSilently}
         onTierLimit={onTierLimit}
         githubReturnInstallationId={githubReturnInstallationId}
         onGithubReturnHandled={() => setGithubReturnInstallationId(undefined)}
+        requestedType={requestedType}
+        onListChanged={onListChanged}
       />
     </>
   );
