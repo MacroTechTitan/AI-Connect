@@ -10,7 +10,8 @@
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
     "db:generate": "drizzle-kit generate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "test:db": "node test/usage.pglite.mjs"
   },
   "dependencies": {
     "@ai-connect/shared": "workspace:*",
@@ -30,6 +31,7 @@
     "zod": "3.23.8"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.3.14",
     "@types/archiver": "^8.0.0",
     "@types/cors": "^2.8.19",
     "@types/express": "5.0.0",

@@ -70,6 +70,7 @@ export function buildMattPrompt(
   skill: MattSkill,
   input: string,
   pageName: string,
+  pageContext?: string | null,
 ): string {
   return [
     `You are ${ASSISTANT_NAME}, the assistant inside the ${PLATFORM_NAME} workspace (hosted app: AI Connect, built on the open-source Maximus engine).`,
@@ -77,6 +78,7 @@ export function buildMattPrompt(
     "You cannot take actions, change files, run commands or call services. You explain, draft and review; the user decides and acts.",
     "If you are not sure of a fact, say so instead of guessing. Never invent names, numbers, URLs or results.",
     `The user is on the ${pageName} page.`,
+    ...(pageContext ? [`Page context: ${pageContext}`] : []),
     "",
     skill.instruction,
     "",

@@ -1734,6 +1734,54 @@ async function handleListGithubRepositories(
   }
 }
 
+// GET /api/integrations/:id/github/contents?owner=&repo=&path=&ref= — read a
+// file (text, up to 500 KB) or list a directory. Read-only; used by the Code
+// view's "Open from GitHub".
+async function handleGetGithubContents(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const target = await resolveGithubTarget(req, res);
+  if (!target) return;
+
+  const q = req.query as Record<string, unknown>;
+  const owner = typeof q.owner === "string" ? q.owner : "";
+  const repo = typeof q.repo === "string" ? q.repo : "";
+  const path = typeof q.path === "string" ? q.path.replace(/^\/+/, "") : "";
+  const ref = typeof q.ref === "string" && q.ref.length > 0 ? q.ref : undefined;
+  const NAME_RE = /^[A-Za-z0-9_.-]{1,100}$/;
+  if (!NAME_RE.test(owner) || !NAME_RE.test(repo)) {
+    res.status(400).json({ error: "invalid_repo", message: "owner and repo are required" });
+    return;
+  }
+  if (path.length > 1024 || path.split("/").some((seg) => seg === "..")) {
+    res.status(400).json({ error: "invalid_path", message: "path is not valid" });
+    return;
+  }
+
+  try {
+    const result = await githubClient.getContents(target.config.installation_id, {
+      owner,
+      repo,
+      path,
+      ref,
+    });
+    if (result.type === "refused") {
+      const message =
+        result.reason === "too_large"
+          ? `File is ${result.size} bytes; the editor opens files up to 500 KB.`
+          : result.reason === "binary"
+            ? "File is binary and can't be opened in the editor."
+            : "This path isn't a regular file or directory.";
+      res.status(422).json({ error: `file_${result.reason}`, message, size: result.size });
+      return;
+    }
+    res.json(result);
+  } catch (err) {
+    handleGithubConnectError(err, res);
+  }
+}
+
 // POST /api/integrations/:id/github/issues — create an issue in a repo.
 async function handleCreateGithubIssue(
   req: Request,
@@ -2098,5 +2146,11 @@ export function registerIntegrationsRoutes(app: Express): void {
     requireAuth,
     requireHydratedUser,
     handleGetInstallationForWizard,
+  );
+  app.get(
+    "/api/integrations/:id/github/contents",
+    requireAuth,
+    requireHydratedUser,
+    handleGetGithubContents,
   );
 }

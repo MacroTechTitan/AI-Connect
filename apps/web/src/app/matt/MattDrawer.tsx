@@ -9,6 +9,8 @@ import {
   type GetAccessToken,
 } from "../../lib/api";
 import { ASSISTANT_NAME } from "../../lib/brand";
+import { createGithubIssue, listGithubRepos, useGithubIntegration, type GithubRepoRow } from "../github";
+import { MATT_USED_KEY } from "../pages/HomePage";
 import { formatCost } from "../panels";
 import { useMatt, type MattSeed } from "./MattContext";
 import {
@@ -44,14 +46,18 @@ export function MattDrawer({
   pageName,
   getAccessTokenSilently,
   seed,
+  pageContext,
 }: {
   open: boolean;
   onClose: () => void;
   pageName: string;
   getAccessTokenSilently: GetAccessToken;
   seed?: MattSeed | null;
+  pageContext?: string | null;
 }) {
   const { insertTarget } = useMatt();
+  const { integrationId: githubId } = useGithubIntegration(getAccessTokenSilently, open);
+  const [issueFor, setIssueFor] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [skill, setSkill] = useState<MattSkill>(MATT_SKILLS[0]!);
   const [input, setInput] = useState("");
@@ -126,7 +132,7 @@ export function MattDrawer({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            prompt: buildMattPrompt(skill, text, pageName),
+            prompt: buildMattPrompt(skill, text, pageName, pageContext),
           }),
         },
         getAccessTokenSilently,
@@ -142,6 +148,11 @@ export function MattDrawer({
         | null;
 
       if (res.ok && body && typeof body.response === "string") {
+        try {
+          window.localStorage.setItem(MATT_USED_KEY, "1");
+        } catch {
+          // storage unavailable: the Home checklist just won't tick this step
+        }
         push({
           role: "matt",
           text: body.response,
@@ -250,6 +261,15 @@ export function MattDrawer({
                 <button type="button" onClick={() => download(t)}>
                   Download .md
                 </button>
+                {githubId ? (
+                  <button
+                    type="button"
+                    aria-expanded={issueFor === t.id}
+                    onClick={() => setIssueFor(issueFor === t.id ? null : t.id)}
+                  >
+                    Create GitHub issue
+                  </button>
+                ) : null}
                 {insertTarget ? (
                   <button
                     type="button"
@@ -269,6 +289,13 @@ export function MattDrawer({
                   </button>
                 ) : null}
               </div>
+            ) : null}
+            {githubId && issueFor === t.id ? (
+              <IssueForm
+                integrationId={githubId}
+                reply={t.text}
+                getAccessTokenSilently={getAccessTokenSilently}
+              />
             ) : null}
             {t.meta ? (
               <div className="matt__meta">
@@ -313,5 +340,99 @@ export function MattDrawer({
         </div>
       </form>
     </aside>
+  );
+}
+
+// Turns a Matt reply into a GitHub issue in a repo the integration can
+// reach. Prefilled, editable, and only created when the user clicks Create.
+function IssueForm({
+  integrationId,
+  reply,
+  getAccessTokenSilently,
+}: {
+  integrationId: string;
+  reply: string;
+  getAccessTokenSilently: GetAccessToken;
+}) {
+  const firstLine =
+    reply
+      .split("\n")
+      .map((l) => l.replace(/^#+\s*/, "").trim())
+      .find((l) => l.length > 0) ?? "Matt finding";
+  const [repos, setRepos] = useState<GithubRepoRow[] | null>(null);
+  const [repo, setRepo] = useState("");
+  const [title, setTitle] = useState(firstLine.slice(0, 120));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ number: number; html_url: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    listGithubRepos(integrationId, getAccessTokenSilently)
+      .then((r) => {
+        if (cancelled) return;
+        setRepos(r);
+        if (r.length === 1) setRepo(r[0]!.full_name);
+      })
+      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [integrationId, getAccessTokenSilently]);
+
+  async function create() {
+    const [owner, name] = repo.split("/");
+    if (!owner || !name || !title.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setCreated(
+        await createGithubIssue(
+          integrationId,
+          {
+            owner,
+            repo: name,
+            title: title.trim(),
+            body: `${reply}\n\n---\n_Drafted with ${ASSISTANT_NAME} in DevOS._`,
+          },
+          getAccessTokenSilently,
+        ),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (created) {
+    return (
+      <p className="matt__issue-done" role="status">
+        Created{" "}
+        <a href={created.html_url} target="_blank" rel="noopener noreferrer">
+          issue #{created.number} ↗
+        </a>
+      </p>
+    );
+  }
+
+  return (
+    <div className="matt__issue">
+      <select aria-label="Repository for the issue" value={repo} onChange={(e) => setRepo(e.target.value)}>
+        <option value="" disabled>
+          {repos === null ? "Loading repositories…" : "Choose a repository"}
+        </option>
+        {repos?.map((r) => (
+          <option key={r.id} value={r.full_name}>
+            {r.full_name}
+          </option>
+        ))}
+      </select>
+      <input aria-label="Issue title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={256} />
+      <button type="button" disabled={busy || !repo || !title.trim()} onClick={() => void create()}>
+        {busy ? "Creating…" : "Create issue"}
+      </button>
+      {error ? <p className="error">{error}</p> : null}
+    </div>
   );
 }

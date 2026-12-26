@@ -1,6 +1,10 @@
 import "./CodePage.css";
 
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+
+import type { GetAccessToken } from "../../lib/api";
+import { GithubOpener } from "../code/GithubOpener";
+import { languageForPath } from "../github";
 
 import type { CodeEditorHandle } from "../code/CodeEditor";
 import { useMatt } from "../matt/MattContext";
@@ -30,6 +34,8 @@ export interface CodeState {
   fileName: string;
   language: string;
   content: string;
+  // e.g. "owner/repo@main" when the file was opened from GitHub.
+  source?: string;
 }
 
 export const EMPTY_CODE: CodeState = {
@@ -52,10 +58,13 @@ const ACTIONS: { skillId: string; label: string }[] = [
 export function CodePage({
   code,
   onCodeChange,
+  getAccessTokenSilently,
 }: {
   code: CodeState;
   onCodeChange: (next: CodeState) => void;
+  getAccessTokenSilently: GetAccessToken;
 }) {
+  const [opening, setOpening] = useState(false);
   const { ask, setInsertTarget } = useMatt();
   const handle = useRef<CodeEditorHandle | null>(null);
 
@@ -70,7 +79,10 @@ export function CodePage({
 
   function run(skillId: string) {
     const text = handle.current?.getSelectionOrAll() ?? code.content;
-    const header = code.fileName ? `File: ${code.fileName} (${code.language})\n\n` : `Language: ${code.language}\n\n`;
+    const where = code.source ? ` from ${code.source}` : "";
+    const header = code.fileName
+      ? `File: ${code.fileName}${where} (${code.language})\n\n`
+      : `Language: ${code.language}\n\n`;
     ask(skillId, header + text);
   }
 
@@ -97,6 +109,14 @@ export function CodePage({
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="code-view__gh"
+          aria-expanded={opening}
+          onClick={() => setOpening((o) => !o)}
+        >
+          Open from GitHub
+        </button>
         <div className="code-view__actions">
           {ACTIONS.map((a) => (
             <button
@@ -111,6 +131,26 @@ export function CodePage({
           ))}
         </div>
       </div>
+      {opening ? (
+        <GithubOpener
+          getAccessTokenSilently={getAccessTokenSilently}
+          onClose={() => setOpening(false)}
+          onOpen={(f) => {
+            onCodeChange({
+              fileName: f.path,
+              language: languageForPath(f.path, code.language),
+              content: f.content,
+              source: f.source,
+            });
+            setOpening(false);
+          }}
+        />
+      ) : null}
+      {code.source ? (
+        <p className="code-view__source">
+          Opened from {code.source}. Read-only copy: changes here are not written back to GitHub.
+        </p>
+      ) : null}
       <div className="code-view__editor" data-testid="code-editor">
         <Suspense fallback={<p className="code-view__loading">Loading editor…</p>}>
           <CodeEditor

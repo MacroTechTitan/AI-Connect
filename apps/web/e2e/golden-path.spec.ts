@@ -27,7 +27,12 @@ const GRANDFATHERED_PRO: Sub = {
 
 const FREE: Sub = { ...GRANDFATHERED_PRO, tier: "free", is_grandfathered: false };
 
+type Handler = (url: URL, method: string, body: unknown) => { status: number; body: unknown };
+
 interface ApiOptions {
+  // Checked first, in order; the first matching pattern answers.
+  handlers?: [RegExp, Handler][];
+  keys?: unknown[];
   subscription?: Sub | { status: number; body: unknown };
   prompt?: { status: number; body: unknown };
   projects?: unknown[];
@@ -36,14 +41,24 @@ interface ApiOptions {
 
 async function mockApi(page: Page, opts: ApiOptions = {}) {
   const prompts: unknown[] = [];
+  const calls: { method: string; path: string; search: string; body: unknown }[] = [];
   await page.route(`${API}/**`, async (route: Route) => {
     const url = new URL(route.request().url());
+    const method = route.request().method();
+    const reqBody = route.request().postDataJSON() as unknown;
+    calls.push({ method, path: url.pathname, search: url.search, body: reqBody });
     const json = (status: number, body: unknown) =>
       route.fulfill({
         status,
         contentType: "application/json",
         body: JSON.stringify(body),
       });
+    for (const [re, h] of opts.handlers ?? []) {
+      if (re.test(url.pathname)) {
+        const r = h(url, method, reqBody);
+        return json(r.status, r.body);
+      }
+    }
     switch (url.pathname) {
       case "/api/me":
         return json(200, {
@@ -57,7 +72,7 @@ async function mockApi(page: Page, opts: ApiOptions = {}) {
       case "/api/integrations":
         return json(200, { integrations: opts.integrations ?? [{}] });
       case "/api/keys":
-        return json(200, { keys: [] });
+        return json(200, { keys: opts.keys ?? [] });
       case "/api/platform-credentials":
         return json(200, { credentials: [] });
       case "/api/subscription": {
@@ -84,7 +99,7 @@ async function mockApi(page: Page, opts: ApiOptions = {}) {
         return json(404, { error: "not_mocked", path: url.pathname });
     }
   });
-  return { prompts };
+  return { prompts, calls };
 }
 
 async function signIn(page: Page) {
@@ -329,7 +344,7 @@ test.describe("signed in", () => {
     await expect(items.nth(0)).toContainText("Next.js");
     await expect(items.nth(0).getByRole("link", { name: "https://alpha.example.test ↗" })).toHaveAttribute("href", "https://alpha.example.test");
     await expect(items.nth(1)).toContainText("Failed");
-    await expect(items.nth(1).getByRole("link")).toHaveCount(0);
+    await expect(items.nth(1).locator(".deploy__url")).toHaveCount(0);
   });
 
   test("Deploy with no projects points to Projects", async ({ page }) => {

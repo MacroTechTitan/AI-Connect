@@ -17,18 +17,24 @@ export function Auth0Provider({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+// Stable identities, like the real SDK's useCallback'd functions. A fresh
+// function per render would make every effect keyed on it re-run forever.
+const getAccessTokenSilently = async () => "e2e-token";
+const loginWithRedirect = async (opts?: unknown) => {
+  (window.__e2eLogins ??= []).push(opts ?? null);
+};
+const logout = () => {
+  window.localStorage.removeItem("e2e.auth");
+};
+
 export function useAuth0() {
   const isAuthenticated = signedIn();
   return {
     isAuthenticated,
     isLoading: false,
     user: isAuthenticated ? { email: "e2e-user@aiconnect.test" } : undefined,
-    getAccessTokenSilently: async () => "e2e-token",
-    loginWithRedirect: async (opts?: unknown) => {
-      (window.__e2eLogins ??= []).push(opts ?? null);
-    },
-    logout: () => {
-      window.localStorage.removeItem("e2e.auth");
-    },
+    getAccessTokenSilently,
+    loginWithRedirect,
+    logout,
   };
 }

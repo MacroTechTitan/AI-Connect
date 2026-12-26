@@ -5,6 +5,7 @@ import { Redirect, Route, Switch } from "wouter";
 import { AdminEntry } from "./admin/AdminEntry.js";
 import { LandingPage } from "./app/LandingPage.js";
 import { NotFoundPage } from "./app/NotFoundPage.js";
+import { StatusPage } from "./app/StatusPage.js";
 import { Workspace } from "./app/Workspace.js";
 import { HelpApp } from "./help/HelpApp.js";
 import "./index.css";
@@ -76,6 +77,7 @@ function Root() {
   return (
     <Switch>
       <Route path="/ui" component={UiDemoPage} />
+      <Route path="/status" component={StatusPage} />
       <Route path="/help" nest>
         <HelpApp />
       </Route>

@@ -101,7 +101,9 @@ export function DeployPage({
             {projects.map((p) => (
               <li key={p.id} className="deploy__item">
                 <div className="deploy__main">
-                  <span className="deploy__name">{p.name}</span>
+                  <Link href={`/projects/${p.id}`} className="deploy__name">
+                    {p.name}
+                  </Link>
                   <span className={`genesis-badge ${STATE_LABELS[p.provisioning_state]?.cls ?? "badge-muted"}`}>
                     {STATE_LABELS[p.provisioning_state]?.label ?? p.provisioning_state}
                   </span>

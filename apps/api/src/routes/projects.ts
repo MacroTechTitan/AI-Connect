@@ -15,6 +15,7 @@ import {
   type AuthedUserContext,
 } from "../lib/orgScope.js";
 import type { Platform } from "../lib/platforms/index.js";
+import { checkPublicHttpsUrl } from "../lib/publicUrl.js";
 import { deriveSlugFromText } from "../lib/slug.js";
 import { checkCanCreateProject } from "../lib/tiers.js";
 import {
@@ -686,6 +687,135 @@ async function handleProvisioningEvents(
   void poll();
 }
 
+// GET /api/projects/:id — one project in the caller's org.
+async function handleGetProject(req: Request, res: Response): Promise<void> {
+  const ctx = getCtx(req);
+  const projectId = req.params.id;
+  if (typeof projectId !== "string" || !UUID_RE.test(projectId)) {
+    res.status(404).json({ error: "project_not_found" });
+    return;
+  }
+  const [row] = await getDb()
+    .select(projectProjection)
+    .from(projects)
+    .where(and(orgScopeFilter(projects, ctx), eq(projects.id, projectId)))
+    .limit(1);
+  if (!row) {
+    res.status(404).json({ error: "project_not_found" });
+    return;
+  }
+  res.status(200).json({ project: toResponse(row) });
+}
+
+// GET /api/projects/:id/events — the provisioning timeline as JSON, oldest
+// first. The SSE route streams the same rows live during a Genesis run.
+async function handleListProvisioningEvents(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const ctx = getCtx(req);
+  const projectId = req.params.id;
+  if (typeof projectId !== "string" || !UUID_RE.test(projectId)) {
+    res.status(404).json({ error: "project_not_found" });
+    return;
+  }
+  const db = getDb();
+  const [project] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(and(orgScopeFilter(projects, ctx), eq(projects.id, projectId)))
+    .limit(1);
+  if (!project) {
+    res.status(404).json({ error: "project_not_found" });
+    return;
+  }
+  const rows = await db
+    .select({
+      id: projectProvisioningEvents.id,
+      step_name: projectProvisioningEvents.stepName,
+      status: projectProvisioningEvents.status,
+      started_at: projectProvisioningEvents.startedAt,
+      completed_at: projectProvisioningEvents.completedAt,
+      error_message: projectProvisioningEvents.errorMessage,
+      created_at: projectProvisioningEvents.createdAt,
+    })
+    .from(projectProvisioningEvents)
+    .where(eq(projectProvisioningEvents.projectId, projectId))
+    .orderBy(asc(projectProvisioningEvents.createdAt))
+    .limit(500);
+  res.status(200).json({ events: rows });
+}
+
+// GET /api/projects/:id/health — one live check of the project's deployed
+// URL: HTTPS GET, redirects not followed (a 3xx still means the host
+// answered), 8 s timeout, public addresses only. Reports what happened; it
+// never retries or changes anything.
+async function handleProjectHealth(req: Request, res: Response): Promise<void> {
+  const ctx = getCtx(req);
+  const projectId = req.params.id;
+  if (typeof projectId !== "string" || !UUID_RE.test(projectId)) {
+    res.status(404).json({ error: "project_not_found" });
+    return;
+  }
+  const [row] = await getDb()
+    .select({ deployedUrl: projects.deployedUrl })
+    .from(projects)
+    .where(and(orgScopeFilter(projects, ctx), eq(projects.id, projectId)))
+    .limit(1);
+  if (!row) {
+    res.status(404).json({ error: "project_not_found" });
+    return;
+  }
+  const checkedAt = new Date().toISOString();
+  if (!row.deployedUrl) {
+    res.status(200).json({ url: null, state: "no_url", checked_at: checkedAt });
+    return;
+  }
+  const guard = await checkPublicHttpsUrl(row.deployedUrl);
+  if (!guard.ok) {
+    res.status(200).json({
+      url: row.deployedUrl,
+      state: "refused",
+      reason: guard.reason,
+      checked_at: checkedAt,
+    });
+    return;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  const started = Date.now();
+  try {
+    const r = await fetch(guard.url, {
+      method: "GET",
+      redirect: "manual",
+      signal: controller.signal,
+      headers: { "user-agent": "AI-Connect-Health/1.0" },
+    });
+    await r.body?.cancel().catch(() => undefined);
+    res.status(200).json({
+      url: row.deployedUrl,
+      state: r.status < 500 ? "up" : "down",
+      http_status: r.status,
+      latency_ms: Date.now() - started,
+      checked_at: checkedAt,
+    });
+  } catch (err) {
+    res.status(200).json({
+      url: row.deployedUrl,
+      state: "down",
+      reason: controller.signal.aborted
+        ? "timed out after 8 s"
+        : err instanceof Error
+          ? err.message
+          : String(err),
+      latency_ms: Date.now() - started,
+      checked_at: checkedAt,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function registerProjectsRoutes(app: Express): void {
   app.post(
     "/api/projects",
@@ -716,5 +846,23 @@ export function registerProjectsRoutes(app: Express): void {
     requireAuth,
     requireHydratedUser,
     handleProvisioningEvents,
+  );
+  app.get(
+    "/api/projects/:id",
+    requireAuth,
+    requireHydratedUser,
+    handleGetProject,
+  );
+  app.get(
+    "/api/projects/:id/events",
+    requireAuth,
+    requireHydratedUser,
+    handleListProvisioningEvents,
+  );
+  app.get(
+    "/api/projects/:id/health",
+    requireAuth,
+    requireHydratedUser,
+    handleProjectHealth,
   );
 }

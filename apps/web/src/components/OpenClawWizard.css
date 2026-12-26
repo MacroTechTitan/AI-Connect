@@ -92,7 +92,8 @@
   word-break: break-word;
 }
 
-@media (prefers-color-scheme: dark) {
+/* Dark-only app: always use the dark variant (Sprint 10.3). */
+@media all {
   .ocw-message-box,
   .ocw-reply pre {
     background: var(--ai-color-neutral-900);
